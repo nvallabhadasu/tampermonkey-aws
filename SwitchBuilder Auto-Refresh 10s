@@ -1,0 +1,253 @@
+// ==UserScript==
+// @name         SwitchBuilder Auto-Refresh 10s
+// @namespace    http://tampermonkey.net/
+// @version      2.2
+// @description  Auto-Refresh SwitchBuilder every 10 seconds
+// @author       Nishanth Vallabhadasu (nishlt@)
+// @match        https://switchbuilder.corp.amazon.com/*
+// @match        https://tiny.amazon.com/*
+// @grant        GM_setValue
+// @grant        GM_getValue
+// ==/UserScript==
+
+(function() {
+    'use strict';
+
+    // Original URL shortener functionality
+    if (window.location.hostname === 'tiny.amazon.com') {
+        // Your existing URL shortener code here
+        // ... (keeping the original functionality)
+    }
+
+    // SwitchBuilder auto-refresh functionality
+    if (window.location.hostname === 'switchbuilder.corp.amazon.com') {
+
+        // Only run on build detail pages
+        if (!window.location.href.includes('/build/')) {
+            return;
+        }
+
+        const REFRESH_INTERVAL = 10; // seconds
+        let isEnabled = GM_getValue('autoRefreshEnabled', true);
+        let refreshTimer = null;
+        let countdownTimer = null;
+        let secondsRemaining = REFRESH_INTERVAL;
+
+        // Start auto-refresh
+        function startAutoRefresh() {
+            // Clear any existing timers
+            stopAutoRefresh();
+
+            if (!isEnabled) {
+                updateStatus('Auto-refresh disabled', 'disabled');
+                return;
+            }
+
+            secondsRemaining = REFRESH_INTERVAL;
+            updateStatus(`Refreshing in ${secondsRemaining}s`, 'active');
+
+            // Update countdown every second
+            countdownTimer = setInterval(() => {
+                secondsRemaining--;
+
+                if (secondsRemaining > 0) {
+                    updateStatus(`Refreshing in ${secondsRemaining}s`, 'active');
+                } else {
+                    updateStatus(`Refreshing now...`, 'active');
+                }
+            }, 1000);
+
+            // Schedule the refresh
+            refreshTimer = setTimeout(() => {
+                console.log('Auto-refreshing page...');
+                window.location.reload();
+            }, REFRESH_INTERVAL * 1000);
+        }
+
+        // Stop auto-refresh
+        function stopAutoRefresh() {
+            if (refreshTimer) {
+                clearTimeout(refreshTimer);
+                refreshTimer = null;
+            }
+            if (countdownTimer) {
+                clearInterval(countdownTimer);
+                countdownTimer = null;
+            }
+        }
+
+        // Update status display
+        function updateStatus(message, state) {
+            const statusDiv = document.getElementById('autoRefreshStatus');
+            if (!statusDiv) return;
+
+            if (state === 'active') {
+                statusDiv.style.background = '#d1ecf1';
+                statusDiv.style.color = '#0c5460';
+                statusDiv.style.borderLeft = '4px solid #17a2b8';
+                statusDiv.innerHTML = `🔄 ${message}`;
+            } else if (state === 'paused') {
+                statusDiv.style.background = '#fff3cd';
+                statusDiv.style.color = '#856404';
+                statusDiv.style.borderLeft = '4px solid #ffc107';
+                statusDiv.innerHTML = `⏸️ ${message}`;
+            } else {
+                statusDiv.style.background = '#f8d7da';
+                statusDiv.style.color = '#721c24';
+                statusDiv.style.borderLeft = '4px solid #dc3545';
+                statusDiv.innerHTML = `⏹️ ${message}`;
+            }
+        }
+
+        // Create control panel
+        function createPanel() {
+            if (document.querySelector('.auto-refresh-panel')) return;
+
+            const panel = document.createElement('div');
+            panel.className = 'auto-refresh-panel';
+            panel.style.cssText = `
+                position: fixed;
+                top: 80px;
+                right: 20px;
+                background: #fff;
+                border: 2px solid #17a2b8;
+                border-radius: 8px;
+                padding: 15px;
+                box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+                z-index: 10000;
+                width: 260px;
+                font-family: Arial, sans-serif;
+            `;
+
+            panel.innerHTML = `
+                <div style="margin-bottom: 8px; font-weight: bold; color: #232f3e; font-size: 16px; border-bottom: 2px solid #17a2b8; padding-bottom: 8px;">
+                    🔄 Auto-Refresh (10s)
+                </div>
+
+                <div style="margin-bottom: 12px; padding: 6px 8px; background: #f0f0f0; border-radius: 4px; font-size: 11px; color: #666; text-align: center;">
+                    👤 Created by: nishlt@
+                </div>
+
+                <div style="margin-bottom: 12px;">
+                    <label style="display: flex; align-items: center; cursor: pointer; padding: 10px; background: #f8f9fa; border-radius: 6px;">
+                        <input type="checkbox" id="autoRefreshToggle" ${isEnabled ? 'checked' : ''}
+                               style="margin-right: 10px; width: 20px; height: 20px; cursor: pointer;">
+                        <span style="font-weight: 500; font-size: 14px;">Enable Auto-Refresh</span>
+                    </label>
+                </div>
+
+                <div id="autoRefreshStatus" style="
+                    margin-bottom: 12px;
+                    padding: 12px;
+                    background: #d1ecf1;
+                    border-radius: 6px;
+                    font-size: 14px;
+                    text-align: center;
+                    font-weight: 500;
+                    border-left: 4px solid #17a2b8;
+                ">
+                    🔄 Refreshing in 10s
+                </div>
+
+                <div style="display: flex; gap: 8px; margin-bottom: 10px;">
+                    <button id="pauseBtn" style="
+                        flex: 1;
+                        padding: 10px;
+                        background: #6c757d;
+                        color: white;
+                        border: none;
+                        border-radius: 6px;
+                        cursor: pointer;
+                        font-weight: bold;
+                        font-size: 13px;
+                    ">⏸️ Pause</button>
+                    <button id="resumeBtn" style="
+                        flex: 1;
+                        padding: 10px;
+                        background: #28a745;
+                        color: white;
+                        border: none;
+                        border-radius: 6px;
+                        cursor: pointer;
+                        font-weight: bold;
+                        font-size: 13px;
+                    ">▶️ Resume</button>
+                </div>
+
+                <button id="refreshNowBtn" style="
+                    width: 100%;
+                    padding: 12px;
+                    background: #007bff;
+                    color: white;
+                    border: none;
+                    border-radius: 6px;
+                    cursor: pointer;
+                    font-weight: bold;
+                    font-size: 14px;
+                ">🔄 Refresh Now</button>
+            `;
+
+            document.body.appendChild(panel);
+
+            // Add hover effects
+            const style = document.createElement('style');
+            style.textContent = `
+                #pauseBtn:hover { background: #5a6268 !important; }
+                #resumeBtn:hover { background: #218838 !important; }
+                #refreshNowBtn:hover { background: #0056b3 !important; }
+            `;
+            document.head.appendChild(style);
+
+            // Event listeners
+            document.getElementById('autoRefreshToggle').addEventListener('change', function() {
+                isEnabled = this.checked;
+                GM_setValue('autoRefreshEnabled', isEnabled);
+
+                if (isEnabled) {
+                    startAutoRefresh();
+                } else {
+                    stopAutoRefresh();
+                    updateStatus('Auto-refresh disabled', 'disabled');
+                }
+            });
+
+            document.getElementById('pauseBtn').addEventListener('click', function() {
+                isEnabled = false;
+                document.getElementById('autoRefreshToggle').checked = false;
+                GM_setValue('autoRefreshEnabled', false);
+                stopAutoRefresh();
+                updateStatus('Paused', 'paused');
+            });
+
+            document.getElementById('resumeBtn').addEventListener('click', function() {
+                isEnabled = true;
+                document.getElementById('autoRefreshToggle').checked = true;
+                GM_setValue('autoRefreshEnabled', true);
+                startAutoRefresh();
+            });
+
+            document.getElementById('refreshNowBtn').addEventListener('click', function() {
+                window.location.reload();
+            });
+        }
+
+        // Initialize
+        function init() {
+            createPanel();
+
+            if (isEnabled) {
+                startAutoRefresh();
+            } else {
+                updateStatus('Auto-refresh disabled', 'disabled');
+            }
+        }
+
+        // Run on page load
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', init);
+        } else {
+            init();
+        }
+    }
+
+})();
